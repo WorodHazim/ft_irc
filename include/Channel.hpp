@@ -2,83 +2,73 @@
 #define CHANNEL_HPP
 
 #include <string>
-#include <map>
-#include <set>
+#include <set> // = Collection  
+#include <cstddef>
 
-class Client;
 
-class Channel {
-public:
-    Channel(const std::string& name, Client* creator);
-    ~Channel();
 
-    // --- Identity ---
-    const std::string& getName()  const;
-    const std::string& getTopic() const;
-    void               setTopic(const std::string& topic);
+class Channel
+{
 
-    // --- Members ---
-    void    addMember(Client* client);
-    void    removeMember(int fd);
-    bool    hasMember(int fd) const;
-    bool    isEmpty() const;
-    int     getMemberCount() const;
-    const std::map<int, Client*>& getMembers() const;
+    private:
+        std::string _name;
+        std::string _topic;
 
-    // --- Operators ---
-    void addOperator(int fd);
-    void removeOperator(int fd);
-    bool isOperator(int fd) const;
+        std::set<int> _members;
+        std::set<int> _operators;
+        std::set<int> _invitedClients;
 
-    // --- Modes ---
-    bool        isInviteOnly()      const;
-    bool        isTopicRestricted() const;
-    bool        hasKey()            const;
-    const std::string& getKey()     const;
-    int         getUserLimit()      const;  // 0 = no limit
+        bool _inviteOnly;
+        bool _topicLock;
+        bool _hasKey;
+        std::string _key;
+        bool _hasUserLimit;
+    std::size_t _userLimit;
 
-    void setInviteOnly(bool state);
-    void setTopicRestricted(bool state);
-    void setKey(const std::string& key);
-    void clearKey();
-    void setUserLimit(int limit);
-    void clearUserLimit();
 
-    // --- Invite list ---
-    void addInvite(const std::string& nickname);
-    void removeInvite(const std::string& nickname);
-    bool isInvited(const std::string& nickname) const;
+    public:
 
-    // --- Access check (called before JOIN is accepted) ---
-    // Returns "" if join is allowed, or an IRC error numeric string if blocked
-    std::string canJoin(Client* client, const std::string& key) const;
+        Channel(const std::string &name);
+        ~Channel();
+        const std::string &getName() const;
+        const std::string &getTopic() const;
+        void setTopic(const std::string &topic); 
+        void addMember(int clientFd);
+        bool removeMember(int clientFd);
+        bool hasMember(int clientFd) const;
+        bool isEmpty() const;
+        std::size_t getMemberCount() const;  
+        const std::set<int> &getMembers() const;
+        
+        void addOperator(int clientFd);
+        void removeOperator(int clientFd);
+        bool isOperator(int clientFd) const;
 
-    // --- Broadcasting ---
-    void broadcast(const std::string& message) const;
-    void broadcastExcept(const std::string& message, int excludeFd) const;
+        void addInvitation(int clientFd);
+        void removeInvitation(int clientFd);
+        bool isInvited(int clientFd) const;
 
-    // --- NAMES reply helper ---
-    // Returns "@nick1 nick2 @nick3 ..." for RPL_NAMREPLY (353)
-    std::string getNamesList() const;
+        bool isInviteOnly() const;
+        void setInviteOnly(bool enabled);
 
-    // --- Mode string helper ---
-    // Returns current mode string e.g. "+itk" for MODE query replies
-    std::string getModeString() const;
+        bool isTopicLocked() const;
+        void setTopicLock(bool enabled);
 
-private:
-    std::string _name;
-    std::string _topic;
+        bool hasKey() const;
+        const std::string &getKey() const;
+        void setKey(const std::string &key);
+        void removeKey();
 
-    std::map<int, Client*> _members;   // fd -> Client*
-    std::set<int>          _operators; // fds that have op status
+        bool hasUserLimit() const;
+        std::size_t getUserLimit() const;
+        void setUserLimit(std::size_t limit);
+        void removeUserLimit();
+        void setTopicRestricted(bool restricted);
+        bool isTopicRestricted() const;
+        void clearKey();
+        void clearUserLimit();
 
-    // Modes
-    bool        _inviteOnly;       // +i
-    bool        _topicRestricted;  // +t
-    std::string _key;              // +k  (empty string = no key)
-    int         _userLimit;        // +l  (0 = no limit)
-
-    std::set<std::string> _inviteList; // nicknames invited (used when +i)
 };
+
 
 #endif
