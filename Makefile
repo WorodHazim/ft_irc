@@ -6,9 +6,22 @@ CXXFLAGS = -Wall -Wextra -Werror -std=c++98
 INCLUDES = -Iinclude
 
 
-SRCS     := src/Channel.cpp  tests/main.cpp \
-		src/ReplyBuilder.cpp src/CommandRouter.cpp \
-		 src/Client.cpp src/Parser.cpp src/ServerState.cpp 
+SRCS     := src/CommandRouter.cpp \
+       src/commands/Registration.cpp \
+       src/commands/JoinCommand.cpp \
+       src/commands/PrivmsgCommand.cpp \
+       src/commands/TopicCommand.cpp \
+       src/commands/InviteCommand.cpp \
+       src/commands/KickCommand.cpp \
+       src/commands/ModeCommand.cpp \
+       src/commands/PartCommand.cpp \
+       src/commands/QuitCommand.cpp \
+       src/Channel.cpp \
+       src/Client.cpp \
+       src/ServerState.cpp \
+       src/ReplyBuilder.cpp \
+       src/Parser.cpp \
+       tests/main.cpp
 OBJS = $(SRCS:.cpp=.o)
 
 all: $(NAME)
