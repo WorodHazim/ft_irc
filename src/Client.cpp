@@ -1,81 +1,75 @@
 #include "Client.hpp"
 
-Client::Client(int fd, const std::string& hostname)
-    : _fd(fd),
-      _hostname(hostname),
-      _authenticated(false),
-      _registered(false)
-{}
-
-Client::~Client() {}
-
-// --- Getters ---
-
-int         Client::getFd()       const { return _fd; }
-std::string Client::getNickname() const { return _nickname; }
-std::string Client::getUsername() const { return _username; }
-std::string Client::getRealname() const { return _realname; }
-std::string Client::getHostname() const { return _hostname; }
-
-std::string Client::getPrefix() const {
-    // IRC mask format: nick!user@host
-    // Used as the :prefix on messages we send FROM this client
-    return _nickname + "!" + _username + "@" + _hostname;
+Client::Client()
+    : _passwordAccepted(false),
+      _nickname(),
+      _username(),
+      _realName()
+{
 }
 
-bool Client::isAuthenticated() const { return _authenticated; }
-bool Client::isRegistered()    const { return _registered; }
-
-// --- Setters ---
-
-void Client::setNickname(const std::string& nick) { _nickname = nick; }
-void Client::setUsername(const std::string& user) { _username = user; }
-void Client::setRealname(const std::string& real) { _realname = real; }
-void Client::setAuthenticated(bool state) { _authenticated = state; }
-void Client::setRegistered(bool state)    { _registered = state; }
-
-// --- Buffer ---
-
-void Client::appendToBuffer(const std::string& data) {
-    _buffer += data;
+Client::~Client()
+{
 }
 
-std::string& Client::getBuffer() {
-    return _buffer; // non-const ref so Server can extract lines from it
+bool Client::isPasswordAccepted() const
+{
+    return _passwordAccepted;
 }
 
-void Client::clearBuffer() {
-    _buffer.clear();
+void Client::setPasswordAccepted(bool accepted)
+{
+    _passwordAccepted = accepted;
 }
 
-// --- Channel membership ---
-
-void Client::addChannel(const std::string& channelName) {
-    _channels.insert(channelName);
+const std::string &Client::getNickname() const
+{
+    return _nickname;
 }
 
-void Client::removeChannel(const std::string& channelName) {
-    _channels.erase(channelName);
+void Client::setNickname(const std::string &nickname)
+{
+    _nickname = nickname;
 }
 
-bool Client::isInChannel(const std::string& channelName) const {
-    return _channels.count(channelName) > 0;
+bool Client::hasNickname() const
+{
+    return !_nickname.empty();
 }
 
-const std::set<std::string>& Client::getChannels() const {
-    return _channels;
+const std::string &Client::getUsername() const
+{
+    return _username;
 }
 
-// --- Operator status ---
-
-void Client::addOperatorChannel(const std::string& channelName) {
-    _operatorChannels.insert(channelName);
+void Client::setUsername(const std::string &username)
+{
+    _username = username;
 }
 
-void Client::removeOperatorChannel(const std::string& channelName) {
-    _operatorChannels.erase(channelName);
+const std::string &Client::getRealName() const
+{
+    return _realName;
 }
 
-bool Client::isOperatorInChannel(const std::string& channelName) const {
-    return _operatorChannels.count(channelName) > 0;
+void Client::setRealName(const std::string &realName)
+{
+    _realName = realName;
+}
+
+bool Client::hasUserInfo() const
+{
+    return !_username.empty() && !_realName.empty();
+}
+
+bool Client::isRegistered() const
+{
+    return _passwordAccepted && hasNickname() && hasUserInfo();
+}
+
+std::string Client::getPrefix() const
+{
+    const std::string nickname = hasNickname() ? _nickname : "*";
+    const std::string username = hasUserInfo() ? _username : "unknown";
+    return nickname + "!" + username + "@localhost";
 }

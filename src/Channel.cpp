@@ -1,179 +1,163 @@
 #include "Channel.hpp"
-#include "Client.hpp"
-#include <sstream>
 
-// ─── Constructor ─────────────────────────────────────────────────────────────
-
-Channel::Channel(const std::string& name, Client* creator)
+Channel::Channel(const std::string &name)
     : _name(name),
+      _topic(),
+      _members(),
+      _operators(),
+      _invitedClients(),
       _inviteOnly(false),
       _topicRestricted(false),
+      _hasKey(false),
+      _key(),
+      _hasUserLimit(false),
       _userLimit(0)
 {
-    // Creator auto-joins and gets operator status
-    addMember(creator);
-    addOperator(creator->getFd());
 }
 
-Channel::~Channel() {}
+Channel::~Channel()
+{
+}
 
-// ─── Identity ────────────────────────────────────────────────────────────────
+const std::string &Channel::getName() const
+{
+    return _name;
+}
 
-const std::string& Channel::getName()  const { return _name; }
-const std::string& Channel::getTopic() const { return _topic; }
+const std::string &Channel::getTopic() const
+{
+    return _topic;
+}
 
-void Channel::setTopic(const std::string& topic) {
+void Channel::setTopic(const std::string &topic)
+{
     _topic = topic;
 }
 
-// ─── Members ─────────────────────────────────────────────────────────────────
-
-void Channel::addMember(Client* client) {
-    _members[client->getFd()] = client;
+void Channel::addMember(int clientFd)
+{
+    _members.insert(clientFd);
 }
 
-void Channel::removeMember(int fd) {
-    _members.erase(fd);
-    _operators.erase(fd);  // losing membership means losing op too
+bool Channel::removeMember(int clientFd)
+{
+    const bool removed = (_members.erase(clientFd) > 0);
+    _operators.erase(clientFd);
+    _invitedClients.erase(clientFd);
+    return removed;
 }
 
-bool Channel::hasMember(int fd) const {
-    return _members.count(fd) > 0;
+bool Channel::hasMember(int clientFd) const
+{
+    return _members.find(clientFd) != _members.end();
 }
 
-bool Channel::isEmpty() const {
+bool Channel::isEmpty() const
+{
     return _members.empty();
 }
 
-int Channel::getMemberCount() const {
-    return static_cast<int>(_members.size());
+std::size_t Channel::getMemberCount() const
+{
+    return _members.size();
 }
 
-const std::map<int, Client*>& Channel::getMembers() const {
+const std::set<int> &Channel::getMembers() const
+{
     return _members;
 }
 
-// ─── Operators ───────────────────────────────────────────────────────────────
-
-void Channel::addOperator(int fd) {
-    if (hasMember(fd))       // can't op someone not in the channel
-        _operators.insert(fd);
+void Channel::addOperator(int clientFd)
+{
+    if (hasMember(clientFd))
+        _operators.insert(clientFd);
 }
 
-void Channel::removeOperator(int fd) {
-    _operators.erase(fd);
+void Channel::removeOperator(int clientFd)
+{
+    _operators.erase(clientFd);
 }
 
-bool Channel::isOperator(int fd) const {
-    return _operators.count(fd) > 0;
+bool Channel::isOperator(int clientFd) const
+{
+    return _operators.find(clientFd) != _operators.end();
 }
 
-// ─── Modes ───────────────────────────────────────────────────────────────────
-
-bool        Channel::isInviteOnly()      const { return _inviteOnly; }
-bool        Channel::isTopicRestricted() const { return _topicRestricted; }
-bool        Channel::hasKey()            const { return !_key.empty(); }
-const std::string& Channel::getKey()    const { return _key; }
-int         Channel::getUserLimit()      const { return _userLimit; }
-
-void Channel::setInviteOnly(bool state)          { _inviteOnly = state; }
-void Channel::setTopicRestricted(bool state)      { _topicRestricted = state; }
-void Channel::setKey(const std::string& key)      { _key = key; }
-void Channel::clearKey()                          { _key.clear(); }
-void Channel::setUserLimit(int limit)             { _userLimit = limit; }
-void Channel::clearUserLimit()                    { _userLimit = 0; }
-
-// ─── Invite list ─────────────────────────────────────────────────────────────
-
-void Channel::addInvite(const std::string& nickname) {
-    _inviteList.insert(nickname);
+void Channel::addInvitation(int clientFd)
+{
+    _invitedClients.insert(clientFd);
 }
 
-void Channel::removeInvite(const std::string& nickname) {
-    _inviteList.erase(nickname);
+void Channel::removeInvitation(int clientFd)
+{
+    _invitedClients.erase(clientFd);
 }
 
-bool Channel::isInvited(const std::string& nickname) const {
-    return _inviteList.count(nickname) > 0;
+bool Channel::isInvited(int clientFd) const
+{
+    return _invitedClients.find(clientFd) != _invitedClients.end();
 }
 
-// ─── Access check ────────────────────────────────────────────────────────────
-
-std::string Channel::canJoin(Client* client, const std::string& key) const {
-    // Already a member? Silent success (some clients re-JOIN to get topic)
-    if (hasMember(client->getFd()))
-        return "";
-
-    // Invite-only: must be on the invite list
-    if (_inviteOnly && !isInvited(client->getNickname()))
-        return "473"; // ERR_INVITEONLYCHAN
-
-    // Key mismatch
-    if (hasKey() && key != _key)
-        return "475"; // ERR_BADCHANNELKEY
-
-    // User limit reached
-    if (_userLimit > 0 && getMemberCount() >= _userLimit)
-        return "471"; // ERR_CHANNELISFULL
-
-    return ""; // all checks passed
+bool Channel::isInviteOnly() const
+{
+    return _inviteOnly;
 }
 
-// ─── Broadcasting ────────────────────────────────────────────────────────────
-
-void Channel::broadcast(const std::string& message) const {
-    for (std::map<int, Client*>::const_iterator it = _members.begin();
-         it != _members.end(); ++it)
-    {
-        send(it->first, message.c_str(), message.size(), 0);
-    }
+void Channel::setInviteOnly(bool enabled)
+{
+    _inviteOnly = enabled;
 }
 
-void Channel::broadcastExcept(const std::string& message, int excludeFd) const {
-    for (std::map<int, Client*>::const_iterator it = _members.begin();
-         it != _members.end(); ++it)
-    {
-        if (it->first != excludeFd)
-            send(it->first, message.c_str(), message.size(), 0);
-    }
+bool Channel::isTopicRestricted() const
+{
+    return _topicRestricted;
 }
 
-// ─── NAMES list ──────────────────────────────────────────────────────────────
-
-std::string Channel::getNamesList() const {
-    std::string names;
-    for (std::map<int, Client*>::const_iterator it = _members.begin();
-         it != _members.end(); ++it)
-    {
-        if (!names.empty())
-            names += " ";
-        if (isOperator(it->first))
-            names += "@";
-        names += it->second->getNickname();
-    }
-    return names;
+void Channel::setTopicRestricted(bool restricted)
+{
+    _topicRestricted = restricted;
 }
 
-// ─── Mode string ─────────────────────────────────────────────────────────────
+bool Channel::hasKey() const
+{
+    return _hasKey;
+}
 
-std::string Channel::getModeString() const {
-    std::string modes = "+";
-    std::string params;
+const std::string &Channel::getKey() const
+{
+    return _key;
+}
 
-    if (_inviteOnly)      modes += "i";
-    if (_topicRestricted) modes += "t";
-    if (!_key.empty()) {
-        modes += "k";
-        params += " " + _key;
-    }
-    if (_userLimit > 0) {
-        modes += "l";
-        std::ostringstream oss;
-        oss << _userLimit;
-        params += " " + oss.str();
-    }
+void Channel::setKey(const std::string &key)
+{
+    _key = key;
+    _hasKey = true;
+}
 
-    if (modes == "+")  // no modes set
-        return "";
-    return modes + params;
+void Channel::clearKey()
+{
+    _key.clear();
+    _hasKey = false;
+}
+
+bool Channel::hasUserLimit() const
+{
+    return _hasUserLimit;
+}
+
+std::size_t Channel::getUserLimit() const
+{
+    return _userLimit;
+}
+
+void Channel::setUserLimit(std::size_t limit)
+{
+    _userLimit = limit;
+    _hasUserLimit = true;
+}
+
+void Channel::clearUserLimit()
+{
+    _userLimit = 0;
+    _hasUserLimit = false;
 }
